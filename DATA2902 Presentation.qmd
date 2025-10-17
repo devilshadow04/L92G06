@@ -1,0 +1,454 @@
+---
+title: "Mathematics Final Grades Prediction"
+subtitle: "Group L92G06"
+author: "Scott, Ellie, Sofia, Jyoti, Cong"
+institute: "The University of Sydney"
+format: 
+  revealjs:
+    auto-slide: 20000
+    embed-resources: true
+    theme: [simple, style.scss]
+    fontsize: 20pt
+title-slide-attributes: 
+  data-background-image: "images/title page.png"
+  data-background-size: contain
+  data-background-position: right
+  data-background-color: "#F2FAFF"
+bibliography: reference.bib
+editor: 
+  markdown: 
+    wrap: 72
+---
+
+```{r}
+library(tidyverse)
+library(table1)
+library(gridExtra)
+library(ggfortify)
+library(mplot)
+library(caret)
+library(leaps)
+cbbPalette <- c("#D55E00", "#56B4E9", "#E69F00", "#009E73", "#F0E442", "#0072B2", "#CC79A7")
+set.seed(202406)
+
+data.raw = read.table("student-mat.csv",sep=";",header=TRUE)
+factorcols = setdiff(colnames(data.raw),c('age','G1','G2','G3','absences')) #Get all the columns to be turned into factors
+data.school = data.raw %>% mutate_at(factorcols, as.factor)
+cols.non_predict = c('G1','G2')
+cols.predict = c('G3','school','address','traveltime','studytime','paid','activities','internet','romantic','famrel','goout','health','absences','freetime')
+data.school = select(data.school, all_of(cols.predict)) # Remove all the variables we decided against using.
+```
+
+```{r, echo=FALSE}
+d1=read.table("student-mat.csv",sep=";",header=TRUE)
+d2=read.table("student-por.csv",sep=";",header=TRUE)
+```
+
+## Introduction - Research Problem
+
+::::: {style="display: flex; align-items: center; justify-content: center;"}
+::: {style="width: 50%; text-align: left; padding-right: 20px; font-size: 1.5em;"}
+How can [lifestyle choices]{style="color: #CC79A7; font-weight: bold;"}
+[improve grades]{style="color: #56B4E9; font-weight: bold;"} for
+[mathematics students]{style="color: #009E73; font-weight: bold;"}?
+:::
+
+::: {style="width: 50%; text-align: right;"}
+<img src="images/math4.png" style="width: 75%; height: auto; margin-left: 0px;"/>
+:::
+:::::
+
+------------------------------------------------------------------------
+
+## Introduction - Research Objectives
+
+<br>
+
+-   Build a [**linear model**]{style="color: #D55E00;"} to predict
+    [**final grades**]{style="color: #56B4E9;"} for [**Portuguese
+    mathematics students**]{style="color: #009E73;"}.
+
+<br>
+
+-   Choose [**predictor variables**]{style="color: #D55E00;"} related to
+    [**lifestyle**]{style="color: #CC79A7;"}.
+
+<br>
+
+-   Use the model to recommend [**lifestyle
+    changes**]{style="color: #CC79A7;"} for [**improved
+    grades**]{style="color: #56B4E9;"}.
+
+------------------------------------------------------------------------
+
+## Introduction - Research Motivation
+
+<br>
+
+<p style="font-size: 1.2em; margin-bottom: 10px;">
+
+-   [**Reduce negativity**]{style="color: #CC79A7;"} around
+    [**mathematics**]{style="color: #0072B2;"}.
+-   Provide [**students**]{style="color: #009E73;"} (or
+    [**parents**]{style="color: #009E73;"}) with [**directions for
+    success**]{style="color: #CC79A7;"}.
+
+</p>
+
+<img src="images/success.png" style="width: 50%; height: auto; margin-top: 50px; margin-bottom: 50px;"/>
+
+# Data Exploration
+
+::::: columns
+::: {.column width="60%"}
+![](dataexplor.png){fig-align="left"}
+:::
+
+::: {.column width="40%"}
+**Key Features:**
+
+-   Two data sets: **Math (395)** and **Portuguese Language (649).**
+
+-   **33 variables**: student grades and demographic, social, and
+    school-related features.
+
+-   Data collected through **school reports** and student
+    **questionnaires**.
+
+-   No missing data and imputation mentioned.
+:::
+:::::
+
+# Student Performance between Subjects
+
+::::::: columns
+::::: {.column width="30%"}
+```{r}
+combined_data <- bind_rows(
+  d1 %>% mutate(Subject = "Math"),
+  d2 %>% mutate(Subject = "Portuguese")
+)
+combined_data$fail <- combined_data$G3 < 10
+
+fail_rate_math <- mean(combined_data$fail[combined_data$Subject == "Math"]) * 100
+
+fail_rate_portuguese =mean(combined_data$fail[combined_data$Subject == "Portuguese"]) * 100
+```
+
+::: {.callout-tip icon="false"}
+## Math failure rates
+
+**`r round(fail_rate_math, 2)`%**
+:::
+
+::: {.callout-warning icon="false"}
+## Portuguese language failure rates
+
+**`r round(fail_rate_portuguese, 2)`%**
+:::
+:::::
+
+::: {.column width="70%"}
+```{r, fig.cap="Figure 1. Distribution of final grades by subject."}
+ggplot(combined_data, aes(x = Subject, y = G3, fill = Subject)) + 
+  geom_boxplot(show.legend = FALSE) + 
+  scale_fill_manual(values = c("Math" = "#009E73", "Portuguese" = "#D55E00")) + 
+  labs(y = "Final Grade (G3)",
+       x = "Subject") +
+  theme_classic() + 
+  theme(axis.title = element_text(size = 26),
+        axis.text = element_text(size = 22))
+```
+:::
+:::::::
+
+::: {.callout-note icon="false"}
+## That's why choosing the mathematics data set over the Portuguese - mathematics students are struggling!
+:::
+
+# Narrowing Predictors
+
+::: {.callout-note icon="false"}
+## Dependent variable
+
+**Final grades (G3)**
+
+Integer from 0-20
+:::
+
+**Independent variable candidates:**
+
+![](images/variable.png){fig-align="center"}
+
+# Variables Descriptions
+
+The 13 variables include:
+
++----------------+---------------------------+----------------+
+| -   School     | -   Extracurricular       | -   Go out     |
+|                |                           |                |
+| -   Address    | -   Internet              | -   Health     |
+|                |                           |                |
+| -   Travel     | -   Romantic              | -   Absences   |
+|     time       |                           |                |
+|                | -   Family Relationship   |                |
+| -   Study time |     Quality               |                |
+|                |                           |                |
+| -   Paid       | -   Free time             |                |
+|     Classes    |                           |                |
++----------------+---------------------------+----------------+
+
+## Initial Step Back Model
+
+```{r}
+model.full = lm(G3 ~., data = data.school)
+
+model.exhaustive = lm(G3~freetime+absences+goout+romantic+internet+paid+studytime+traveltime+address, data = data.school)
+
+model.optimal = lm(G3~romantic+internet+goout+address+freetime+paid, data = data.school)
+```
+
+```{r}
+model.step_back_aic = step(model.full,
+                     direction = "backward",
+                     trace = FALSE)
+```
+
+![](step_back.png)
+
+## Exhaustive Models
+
+![](exhaustive_search.png)
+
+## Variable Inclusion Plot
+
+Which Variables are Stable?
+
+```{r}
+vis.full = mplot::vis(model.full, B=100, see = 1,nbest=5)
+plot(vis.full,interactive=FALSE,which='vip')
+```
+
+## Variable Rankings
+
+::::: columns
+::: {.column width="75%"}
+| Variable                                         | Avg. Rank                                |
+|------------------------------------|------------------------------------|
+| [Romantic]{style="color:`r cbbPalette[2]`;"}     | [16]{style="color:`r cbbPalette[2]`;"}   |
+| [Internet]{style="color:`r cbbPalette[2]`;"}     | [14]{style="color:`r cbbPalette[2]`;"}   |
+| [Address]{style="color:`r cbbPalette[2]`;"}      | [10]{style="color:`r cbbPalette[2]`;"}   |
+| [Go Out]{style="color:`r cbbPalette[2]`;"}       | [9.5]{style="color:`r cbbPalette[2]`;"}  |
+| [Free time]{style="color:`r cbbPalette[2]`;"}    | [8.5]{style="color:`r cbbPalette[2]`;"}  |
+| [Paid Classes]{style="color:`r cbbPalette[2]`;"} | [6]{style="color:`r cbbPalette[2]`;"}    |
+| [Study Time]{style="color:`r cbbPalette[1]`;"}   | [2.67]{style="color:`r cbbPalette[1]`;"} |
+| [Absences]{style="color:`r cbbPalette[1]`;"}     | [2]{style="color:`r cbbPalette[1]`;"}    |
+| [Travel Time]{style="color:`r cbbPalette[1]`;"}  | [1]{style="color:`r cbbPalette[1]`;"}    |
+:::
+
+::: {.column width="25%"}
+![](ranking_scale3.png)
+:::
+:::::
+
+```{r}
+table.variables = c('Romantic','Freetime','Go Out','Internet','Address','Paid Classes','Travel Time','Study Time','Absences')
+table.variables.ranks = c(16,8.5,9.5,14,10,6,1,2.67,2)
+
+data.rankings = data.frame(table.variables,table.variables.ranks) %>% 
+  dplyr::rename('Variable' = 'table.variables',
+                'Average Ranking' = 'table.variables.ranks')
+#knitr::kable(data.rankings)
+```
+
+## Model Evaluation
+
+**Full Model**:
+
+`G3 ~ .`
+
+**Step-back Model**:
+
+`G3~address+paid+internet+romantic+goout`
+
+**Exhaustive Model**:
+
+`G3~freetime+absences+goout+romantic+internet+`
+
+`paid+studytime+traveltime+address`
+
+[**Optimal Model**:]{style="color: `r cbbPalette[1]`;"}
+
+`G3~romantic+internet+goout+address+paid+freetime`
+
+**Optimal with Interaction**:
+
+`G3~romantic+internet+goout+address+`
+
+`paid+freetime+goout*paid+address*paid`
+
+## Model Evaluation
+
+```{r}
+# Fix Parallel Computing
+unregister_dopar <- function() { #Code below with cv sometimes causes issues about connection, run this function to solve it.
+  env <- foreach:::.foreachGlobals
+  rm(list=ls(name=env), pos=env)
+}
+
+unregister_dopar()
+
+
+cv.full = train(
+  G3~., 
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE
+  )
+)
+
+cv.step_back = train(
+  G3~address+paid+internet+romantic+goout,
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE
+  )
+)
+
+cv.exhaustive = train(
+  G3~freetime+absences+goout+romantic+internet+paid+studytime+traveltime+address,
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE
+  )
+)
+
+unregister_dopar <- function() { #Code below with cv sometimes causes issues about connection, run this function to solve it.
+  env <- foreach:::.foreachGlobals
+  rm(list=ls(name=env), pos=env)
+}
+
+cv.optimal = train(
+  G3~romantic+internet+goout+address+paid+freetime,
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE
+  )
+)
+
+cv.final = train(
+  G3~romantic+internet+goout+address+paid+freetime+goout*paid+address*paid,
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE
+  )
+)
+
+```
+
+```{r, fig.width=7, fig.height=3.25, fig.align='center'}
+cv_results = resamples(list(full = cv.full, exhaustive = cv.exhaustive, step=cv.step_back, optimal = cv.optimal, optimal_w_int = cv.final))
+
+plot.MAE = ggplot(cv_results, metric = 'MAE')+labs(y='MAE')+theme_bw()
+plot.RMSE = ggplot(cv_results, metric = 'RMSE')+labs(y='RMSE')+theme_bw()
+plot.Rsquared = ggplot(cv_results, metric = 'Rsquared')+labs(y='Rsquared')+theme_bw()
+gridExtra::grid.arrange(plot.MAE,plot.RMSE,plot.Rsquared,nrow=3)
+```
+
+## Assumptions Checking: Linearity & Homoskedasticity
+
+```{r, fig.align='center'}
+model.optimal = lm(G3~romantic+internet+goout+address+freetime+paid, data = data.school)
+autoplot(model.optimal, which = 1) + theme_bw()
+```
+
+## Assumptions Checking: Normality
+
+```{r, fig.align='center'}
+
+model.optimal = lm(G3~romantic+internet+goout+address+freetime+paid, data = data.school)
+autoplot(model.optimal, which = 2) + theme_bw()
+```
+
+## Final Model
+
+```{r}
+model.optimal = lm(G3~romantic+internet+goout+address+freetime+paid, data = data.school)
+```
+
+G3 \~ [Romantic]{style="color:`r cbbPalette[7]`;"} + [Home
+Internet]{style="color:`r cbbPalette[2]`;"} + [Go
+Out]{style="color:`r cbbPalette[4]`;"} + [Address
+Type]{style="color:`r cbbPalette[3]`;"} + [Amount of Free
+Time]{style="color:`r cbbPalette[6]`;"} + [Paid
+Classes]{style="color:`r cbbPalette[1]`;"}
+
+:::::: columns
+::: {.column width="33%"}
+```{r}
+#knitr::kable(model.optimal$coefficients[c(1:7)],digits=2,col.names=c('Variable Level','Coefficient'))
+```
+
+| Variable Level                                  | $\beta$                                      |
+|--------------------------------------|--------------------------------|
+| [romanticyes]{style="color:`r cbbPalette[7]`;"} | [-1.41]{style="color:`r cbbPalette[7]`;"} |
+| [internetyes]{style="color:`r cbbPalette[2]`;"} | [1.17]{style="color:`r cbbPalette[2]`;"}  |
+| [addressU]{style="color:`r cbbPalette[3]`;"}    | [0.92]{style="color:`r cbbPalette[3]`;"}  |
+| [paidyes]{style="color:`r cbbPalette[1]`;"}     | [0.73]{style="color:`r cbbPalette[1]`;"}  |
+:::
+
+::: {.column width="33%"}
+```{r}
+#knitr::kable(model.optimal$coefficients[c(8:13)],digits=2,col.names=c('Variable Level','Coefficient'))
+```
+
+| Variable Level                             | $\beta$                                      |
+|--------------------------------------|--------------------------------|
+| [goout2]{style="color:`r cbbPalette[4]`;"} | [1.36]{style="color:`r cbbPalette[4]`;"}  |
+| [goout3]{style="color:`r cbbPalette[4]`;"} | [1.30]{style="color:`r cbbPalette[4]`;"}  |
+| [goout4]{style="color:`r cbbPalette[4]`;"} | [-0.42]{style="color:`r cbbPalette[4]`;"} |
+| [goout5]{style="color:`r cbbPalette[4]`;"} | [-1.20]{style="color:`r cbbPalette[4]`;"} |
+:::
+
+::: {.column width="33%"}
+```{r}
+#knitr::kable(model.optimal$coefficients[c(8:13)],digits=2,col.names=c('Variable Level','Coefficient'))
+```
+
+| Variable Level                                | $\beta$                                      |
+|--------------------------------------|--------------------------------|
+| [freetime2]{style="color:`r cbbPalette[6]`;"} | [1.58]{style="color:`r cbbPalette[6]`;"}  |
+| [freetime3]{style="color:`r cbbPalette[6]`;"} | [-0.28]{style="color:`r cbbPalette[6]`;"} |
+| [freetime4]{style="color:`r cbbPalette[6]`;"} | [0.86]{style="color:`r cbbPalette[6]`;"}  |
+| [freetime5]{style="color:`r cbbPalette[6]`;"} | [2.27]{style="color:`r cbbPalette[6]`;"}  |
+:::
+::::::
+
+## Recommendations
+
+::: {style="text-align: center;"}
+![](images/recommendations.gif){fig-align="center" width="625"}
+:::
+
+## Model Limitations
+
+::: {style="text-align: center;"}
+![](images/limitations.png){fig-align="center" width="825"}
+:::
+
+## Conclusion
+
+::: {style="text-align: center;"}
+
+![](images/conclusion_pic.png){fig-align="center" width="248"}
+:::

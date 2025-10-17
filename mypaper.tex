@@ -1,0 +1,346 @@
+\documentclass[a4paper,9pt,twocolumn,twoside,]{pinp}
+
+%% Some pieces required from the pandoc template
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+% Use the lineno option to display guide line numbers if required.
+% Note that the use of elements such as single-column equations
+% may affect the guide line number alignment.
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{longtable}
+
+% pinp change: the geometry package layout settings need to be set here, not in pinp.cls
+\geometry{layoutsize={0.95588\paperwidth,0.98864\paperheight},%
+  layouthoffset=0.02206\paperwidth, layoutvoffset=0.00568\paperheight}
+
+\definecolor{pinpblue}{HTML}{185FAF}  % imagecolorpicker on blue for new R logo
+\definecolor{pnasbluetext}{RGB}{101,0,0} %
+
+
+
+\title{Mathematics Final Grades Prediction}
+
+\author[a]{530584285}
+\author[a]{520440489}
+\author[a]{510462716}
+\author[a]{530784058}
+\author[a]{530555034}
+
+  \affil[a]{University of Sydney \textbar{} L92G06}
+
+\setcounter{secnumdepth}{0}
+
+% Please give the surname of the lead author for the running footer
+\leadauthor{}
+
+% Keywords are not mandatory, but authors are strongly encouraged to provide them. If provided, please include two to five keywords, separated by the pipe symbol, e.g:
+ 
+
+\begin{abstract}
+This report investigates factors impacting final Mathematics marks of
+Portuguese students, aiming to identify lifestyle changes that may
+enhance their performance. Using a dataset of 357 student observations,
+we chose variables related to lifestyle, such as absences, study time,
+and health. By employing model selection methods (AIC, BIC, and
+exhaustive searches) and assessing multicollinearity, we derived an
+optimal linear model with five predictors: absences, address, study
+time, go-out frequency, and health. Though our model's R-squared is low,
+indicating modest explanatory power, we recommend that students
+prioritize study, rather than going out, to improve their final
+mathematics grades.
+\end{abstract}
+
+\dates{DATA2902 Group Assignment Report}
+
+
+% initially we use doi so keep for backwards compatibility
+% new name is doi_footer
+\doifooter{\url{https://stra0896.shinyapps.io/L92G06-App/}}
+
+\pinpfootercontents{DATA2902 Report}
+
+\begin{document}
+
+% Optional adjustment to line up main text (after abstract) of first page with line numbers, when using both lineno and twocolumn options.
+% You should only change this length when you've finalised the article contents.
+\verticaladjustment{-2pt}
+
+\maketitle
+\thispagestyle{firststyle}
+\ifthenelse{\boolean{shortarticle}}{\ifthenelse{\boolean{singlecolumn}}{\abscontentformatted}{\abscontent}}{}
+
+% If your first paragraph (i.e. with the \dropcap) contains a list environment (quote, quotation, theorem, definition, enumerate, itemize...), the line after the list may have some extra indentation. If this is the case, add \parshape=0 to the end of the list environment.
+
+
+\subsection{Introduction}\label{introduction}
+
+Through our investigation we hope to uncover potential lifestyle changes
+that Portuguese students can implement to improve their Mathematics
+marks. Comparing Mathematics marks to Portuguese marks in the dataset,
+the mathematics marks had a lower mean, and lower minimum, as such we
+prioritized their improvement over other subjects. By choosing predictor
+variables over which either students or parents have some extent of
+control, we will create an optimal linear model and observe its
+coefficients as a guide to increase mathematics marks.
+
+\subsection{Data Set}\label{data-set}
+
+The initial mathematics dataset contained 357 observations, with no
+missing values and 32 explanatory variables (see Appendix A), and the
+final mathematics mark collated from student records, and a survey
+\citep{student_performance_320}.
+
+Of these 32 explanatory variables, we focused our attention on only 12
+variables, we deemed as those being `life-style' related (see Appendix
+B). Of these remaining, many of them were either ordinal categorical, or
+binary variables. The categorical variables were recorded as numbers
+from 1-5, but as our aim is to pinpoint which level of each variable
+results is ideal, these were converted to factors in our analysis.
+
+Examining the dataset revealed a substantial number (38) of zeros in the
+Final Grade. Given the low chance of actually scoring zero marks when
+undertaking the test, we took these to be the number of students who did
+not sit the test. As we cannot be sure of how well they might have
+scored had they sat the test or the reason for them not sitting the
+test, we chose to remove them from the dataset before our analysis.
+
+\subsection{Analysis}\label{analysis}
+
+The analysis and calculations were conducted in R \citep{R-base}, with
+data wrangling and model selection using base R and \emph{tidyverse}
+package \citep{R-tidyverse}. The exhaustive search was conducted using
+\emph{leaps} \citep{R-leaps}. Model stability was checked with
+\emph{mplot} \citep{mplot2018}, evaluation with \emph{caret}
+\citep{R-caret}, and variable inflation factor with \emph{car}
+{[}R-car{]}. Graphs were made with \emph{ggplot2} \citep{R-ggplot2} and
+\emph{gridExtra} \citep{R-gridExtra}. The correlation matrix was made
+with \emph{corrplot} \citep{corrplot2024}.
+
+\subsubsection{Model Selection}\label{model-selection}
+
+Having reduced the number of variables to thirteen, we wanted to
+identify which of the remaining variables were highly correlated to our
+predictor variable, as these will likely be the strongest in our
+regression.
+
+Unfortunately, from the correlation matrix (Figure @ref(fig:fig-1)) very
+few of the variables have any correlation, if at all. We also note that
+our explanatory variables share little correlation with each other, with
+no values being higher than \textbar0.33\textbar. To ensure no major
+collinearity, we calculated the tolerance/variable inflation factor
+(VIF) for each of the variables. Finding no VIFs greater than 5, we
+reliably ignored the influence of collinearity amongst our variables on
+our model.
+
+\begin{figure}
+
+{\centering \includegraphics{mypaper_files/figure-latex/fig-1-1} 
+
+}
+
+\caption{The Correlation Plot of The 12 Selected Variables.}\label{fig:fig-1}
+\end{figure}
+
+With these preliminary checks performed, we kept all twelve explanatory
+variables when performing a series of stepwise model selections,
+utilizing both AIC and BIC for a criterion. As expected for correlations
+this small, the Bayesian Information Criterion proved too harsh for our
+purposes, resulting in a model with only two variables, and an R-Squared
+of 0.026.
+
+In comparison, the AIC resulted in a marginally better 0.047, with six
+variables. Looking towards other metrics, the AIC also gave a better
+RMSE (3.20) and MAE (2.62).
+
+Exhaustive searches using the \emph{leaps} package were also used next
+in model selection. Based on the Bayesian Information Criterion (BIC)
+across different variable combinations, the model with four coefficients
+had the lowest BIC, indicating the best fit among the subsets evaluated.
+The optimal four-variable combination includes: absences, address, study
+time, and go-out.
+
+This exhaustive model was a subset of the stepwise AIC model, and so our
+next step was to test the subsets intermediate between the stepwise and
+exhaustive model. Basing decisions off of MAE, RMSE and \(R^2\), we
+chose a final model with variables: absences, address, study time,
+go-out, and health.
+
+From here we wanted to test the stability of our optimal model, to test
+whether any of the variables we included were likely to be done so only
+by chance. For this we created a Variable Inclusion Plot, by
+bootstrapping our data set of 12 variables (see Appendix C).
+
+Then, each variable was given a score based on the average ranking of
+its coefficients above the RV on the Variable Inclusion Plot. All
+variables in our Optimal Model had Rankings above the average, so we
+made no changes to our Model.
+
+Lastly, we tested the addition of the interaction effects between the
+five variables to determine if accounting for how the influence of one
+variable might change given the status of another, and whether this
+would give us a stronger model. When testing for each effect's
+significance, only two had p-values lower than 0.05 (studytime3:health4,
+health4:goout5). As our model construction method requires us to include
+all levels of variables included, in order to include these 2 levels, we
+would need to include \textasciitilde20 other insignificant variables.
+Upon testing this new model (using above methods), it resulted in little
+to no improvement for a substantial increase in complexity. As a result,
+we discarded these effects from our model.
+
+\subsubsection{Assumption Checking}\label{assumption-checking}
+
+At each model stage, we analyzed the residuals and QQ plots, finding
+them largely identical. In the optimal model's residual plot (Figure
+@ref(fig:fig-2)), diagonal trends appeared due to the discrete final
+mark levels (1-20). Overall, the residuals were evenly spread with no
+clear pattern, indicating that the linearity assumption is met.
+Additionally, the residuals showed no variability changes across fitted
+values, confirming homoskedasticity.
+
+\begin{figure}
+
+{\centering \includegraphics{mypaper_files/figure-latex/fig-2-1} 
+
+}
+
+\caption{Assumptions Checking with 2 Plots: Residual plot (left) and QQ Plot (right)}\label{fig:fig-2}
+\end{figure}
+
+Looking at the QQ plot, the points are all reasonably close to the
+diagonal line. Hence the normality assumption for residuals is
+approximately satisfied.
+
+\subsubsection{Model Evaluation}\label{model-evaluation}
+
+\begin{figure}
+
+{\centering \includegraphics{mypaper_files/figure-latex/fig-3-1} 
+
+}
+
+\caption{Out of Sample performance of 3 Different Models: Stepwise with AIC model, Exhaustive Search Model, and Optimal Model.}\label{fig:fig-3}
+\end{figure}
+
+Cross-validation on various models (Optimal, AIC, Exhaustive) showed
+that the Optimal model consistently performed best across MAE, RMSE, and
+R-squared metrics (Figure @ref(fig:fig-3)), offering low prediction
+error, high variance explained, and minimal variability, indicating
+strong generalizability.
+
+\subsection{Results}\label{results}
+
+In this analysis, we developed several models, including a stepwise
+model (AIC), an exhaustive search model, and an optimal model chosen for
+variable stability. The optimal model, with the highest R² and lowest
+MAE and RMSE, was selected, though all models had low R² values (≤ 0.20)
+and a high RMSE of 4.5 (on a 0-20 scale), indicating poor predictive
+performance. This suggest that the chosen model might be the best model
+option identified this far but this does not necessarily mean it is the
+most accurate or effective model available. Below is the optimal model.
+
+\[G3 \sim Absences + Address + Go Out + Study Time + Health\]
+\includegraphics[width=3.42in,height=0.57in]{images/clipboard-4067514304.png}
+
+Based on the coefficients presented in Figure 4, living in an urban area
+raises final grades (G3) by 1.13 points compared to students in
+non-urban areas when holding other factors constant. Studying 5-10 hours
+(Study time 3) or more than 10 hours (Study time 4) increases grades by
+0.95 and 1.03 points, respectively, while 2-5 hours study (Study time 2)
+decreases grades by 0.51 points. In contrast, increased frequency of
+outings is negatively associated with final grades, indicating that more
+time spent going out correlates with poorer outcomes. Each absence
+results in a decrease of 0.07 points in final grades, assuming all other
+variables are held constant. Interestingly, the health coefficients
+suggest that the poorest health level (2) is associated with the least
+negative impact on final grades.
+
+\subsection{Discussion and Conclusion}\label{discussion-and-conclusion}
+
+Our analysis identified the best model for predicting students' final
+math grades, using five variables: absences, address, social outings,
+study time, and health. Excessive social outings negatively correlate
+with grades, while living in an urban area has a positive effect.
+Absences have minimal impact, and students who study more score higher,
+suggesting students should use free time for study to improve grades.
+
+The health coefficients are an oddity. The model suggests that the
+poorest health level is the least detrimental to final grades. This is
+likely because it is difficult to accurately measure health as a
+subjective rating from 1 to 5, leading to potential inaccuracies and
+reliability issues of these responses. Therefore, would recommend that
+future studies use more meaningful measures for health.
+
+However, this model has limitations. Firstly, the removal of certain
+columns to align with our research objectives led to a loss of
+information, potentially overlooking critical relationships within the
+dataset. Secondly, the data was sourced from only two selected schools
+in Portugal, which introduces sampling bias because the characteristics
+of these students may not accurately represent the broader population
+studying mathematics.
+
+Additionally, the final model shows a high RMSE and low R² values,
+indicating significant prediction errors and suggesting that the model
+explains only a small portion of the variance in final grades. This
+underperformance may stem from data quality issues or an insufficient
+range of predictors. Future research should explore non-linear modeling
+techniques or include a broader array of predictors to enhance model
+performance and better capture variability in the data.
+
+\newpage
+\onecolumn
+
+\subsection{Appendix A: The 32 Initial
+Variables}\label{appendix-a-the-32-initial-variables}
+
+\begin{longtable}[]{@{}llll@{}}
+\toprule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Age & Sex & Address & Famsize \\
+Pstatus & Medu & Fedu & Mjob \\
+Fjob & Reason & Guardian & Traveltime \\
+Studytime & Failures & Schoolsup & Famsup \\
+Paid & Activities & Nursery & Higher \\
+Internet & Romantic & Famrel & Freetime \\
+Goout & Dalc & Walc & Health \\
+Absences & School & G1 & G2 \\
+\end{longtable}
+
+The variables meaning and metadata can be found here:
+\href{https://archive.ics.uci.edu/dataset/320/student+performance}{student
+performance dataset}.
+
+\subsection{Appendix B: The Chosen 12
+Variables}\label{appendix-b-the-chosen-12-variables}
+
+\begin{longtable}[]{@{}llll@{}}
+\toprule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Address & Traveltime & Studytime & Paid \\
+Activities & Internet & Romantic & Famrel \\
+Freetime & Goout & Health & Absences \\
+\end{longtable}
+
+The variables above were selected based on lifestyle factors that can be
+managed or influenced by students or their parents.
+
+\subsection{Appendix C: Variable Inclusion
+Plot}\label{appendix-c-variable-inclusion-plot}
+
+\begin{center}\includegraphics{mypaper_files/figure-latex/unnamed-chunk-2-1} \end{center}
+
+%\showmatmethods
+
+
+\bibliography{reference.bib,packages.bib}
+\bibliographystyle{jss}
+
+
+
+\end{document}

@@ -1,0 +1,390 @@
+---
+title: Mathematics Final Grades Prediction
+author:
+  - name: 530584285
+    affiliation: a
+  - name: 520440489
+    affiliation: a
+  - name: 510462716
+    affiliation: a
+  - name: 530784058
+    affiliation: a
+  - name: 530555034
+    affiliation: a
+address:
+    
+  - code: a
+    address: University of Sydney | L92G06
+# Optional: line of arbitrary text with additional information.
+date_subtitle: DATA2902 Group Assignment Report
+doi_footer: "https://stra0896.shinyapps.io/L92G06-App/"
+abstract: |
+  This report investigates factors impacting final Mathematics marks of Portuguese students, aiming to identify lifestyle changes that may enhance their performance. Using a dataset of 357 student observations, we chose variables related to lifestyle, such as absences, study time, and health. By employing model selection methods (AIC, BIC, and exhaustive searches) and assessing multicollinearity, we derived an optimal linear model with five predictors: absences, address, study time, go-out frequency, and health. Though our model's R-squared is low, indicating modest explanatory power, we recommend that students prioritize study, rather than going out, to improve their final mathematics grades.
+papersize: A4
+fontsize: 9pt
+# Optional: Force one-column layout, default is two-column
+#one_column: true
+# Optional: Enables lineno mode, but only if one_column mode is also true
+#lineno: true
+# Optional: Enable one-sided layout, default is two-sided
+#one_sided: true
+# Optional: Enable section numbering, default is unnumbered
+#numbersections: true
+# Optional: Specify the depth of section number, default is 5
+#secnumdepth: 5
+# Optional: Skip inserting final break between acknowledgements, default is false
+skip_final_break: true
+# Optional: Bibliography 
+bibliography: [reference.bib, packages.bib]
+# Optional: Enable a 'Draft' watermark on the document
+#watermark: true
+footer_contents: "DATA2902 Report"
+output: 
+  pinp::pinp:
+    citation_package: natbib
+# Required: Vignette metadata for inclusion in a package.
+vignette: >
+  %\VignetteIndexEntry{YourPackage-vignetteentry}
+  %\VignetteKeywords{YourPackage, r, anotherkeyword}
+  %\VignettePackage{YourPackage}
+  %\VignetteEngine{knitr::rmarkdown}
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r, warning=FALSE, echo=FALSE, message=FALSE}
+library(tidyverse)
+library(corrplot)
+library(caret)
+library(gridExtra)
+library(ggfortify)
+library(table1)
+library(mplot)
+library(leaps)
+library(car)
+
+knitr::write_bib(c(.packages(),
+                   "knitr", "rmarkdown"), "packages.bib")
+```
+
+## Introduction
+
+Through our investigation we hope to uncover potential lifestyle changes
+that Portuguese students can implement to improve their Mathematics
+marks. Comparing Mathematics marks to Portuguese marks in the dataset,
+the mathematics marks had a lower mean, and lower minimum, as such we
+prioritized their improvement over other subjects. By choosing predictor
+variables over which either students or parents have some extent of
+control, we will create an optimal linear model and observe its
+coefficients as a guide to increase mathematics marks.
+
+## Data Set
+
+The initial mathematics dataset contained 357 observations, with no
+missing values and 32 explanatory variables (see Appendix A), and the
+final mathematics mark collated from student records, and a survey
+[@student_performance_320].
+
+Of these 32 explanatory variables, we focused our attention on only 12
+variables, we deemed as those being ‘life-style’ related (see Appendix
+B). Of these remaining, many of them were either ordinal categorical, or
+binary variables. The categorical variables were recorded as numbers
+from 1-5, but as our aim is to pinpoint which level of each variable
+results is ideal, these were converted to factors in our analysis.
+
+Examining the dataset revealed a substantial number (38) of zeros in the
+Final Grade. Given the low chance of actually scoring zero marks when
+undertaking the test, we took these to be the number of students who did
+not sit the test. As we cannot be sure of how well they might have
+scored had they sat the test or the reason for them not sitting the
+test, we chose to remove them from the dataset before our analysis.
+
+## Analysis
+
+The analysis and calculations were conducted in R [@R-base], with data
+wrangling and model selection using base R and *tidyverse* package
+[@R-tidyverse]. The exhaustive search was conducted using *leaps*
+[@R-leaps]. Model stability was checked with *mplot* [@mplot2018],
+evaluation with *caret* [@R-caret], and variable inflation factor with *car* [R-car]. Graphs were made with *ggplot2* [@R-ggplot2] and *gridExtra* [@R-gridExtra]. The correlation matrix was made with
+*corrplot* [@corrplot2024].
+
+### Model Selection
+
+Having reduced the number of variables to thirteen, we wanted to
+identify which of the remaining variables were highly correlated to our
+predictor variable, as these will likely be the strongest in our
+regression.
+
+Unfortunately, from the correlation matrix (Figure \@ref(fig:fig-1))
+very few of the variables have any correlation, if at all. We also note
+that our explanatory variables share little correlation with each other,
+with no values being higher than \|0.33\|. To ensure no major
+collinearity, we calculated the tolerance/variable inflation factor
+(VIF) for each of the variables. Finding no VIFs greater than 5, we
+reliably ignored the influence of collinearity amongst our variables on
+our model.
+
+```{r fig-1, warning=FALSE, echo=FALSE, message=FALSE, fig.cap="The Correlation Plot of The 12 Selected Variables.", fig.width=3.5, fig.height=2.8}
+
+data.raw = read.table("student-mat.csv",sep=";",header=TRUE)
+cols.predict = c('G3','school','address','traveltime','studytime','paid','activities','internet','romantic','famrel','goout','health','absences','freetime')
+
+# Correlation Matrix (Using numeric data)
+data.school_numeric = select(data.raw, all_of(cols.predict))
+# Need to convert: school, address, paid, activities, internet,
+data.school_numeric = data.school_numeric %>% 
+  dplyr::mutate(
+    school_GP = as.integer(data.school_numeric$school == 'GP'),
+    address_U = as.integer(data.school_numeric$address == 'U'),
+    paid = as.integer(data.school_numeric$paid == 'yes'),
+    activities = as.integer(data.school_numeric$activities == 'yes'),
+    romantic = as.integer(data.school_numeric$romantic == 'yes'),
+    internet = as.integer(data.school_numeric$internet == 'yes')
+  ) %>% 
+  select(-c('school','address'))
+
+corrplot(cor(data.school_numeric),method = 'pie')
+```
+
+With these preliminary checks performed, we kept all twelve
+explanatory variables when performing a series of stepwise model
+selections, utilizing both AIC and BIC for a criterion. As expected for
+correlations this small, the Bayesian Information Criterion proved too
+harsh for our purposes, resulting in a model with only two variables,
+and an R-Squared of 0.026.
+
+In comparison, the AIC resulted in a marginally better 0.047, with six
+variables. Looking towards other metrics, the AIC also gave a better
+RMSE (3.20) and MAE (2.62).
+
+Exhaustive searches using the *leaps* package were also used next in
+model selection. Based on the Bayesian Information Criterion (BIC)
+across different variable combinations, the model with four coefficients
+had the lowest BIC, indicating the best fit among the subsets evaluated.
+The optimal four-variable combination includes: absences, address, study
+time, and go-out.
+
+This exhaustive model was a subset of the stepwise AIC model, and so our
+next step was to test the subsets intermediate between the stepwise and
+exhaustive model. Basing decisions off of MAE, RMSE and $R^2$, we chose
+a final model with variables: absences, address, study time, go-out, and
+health.
+
+From here we wanted to test the stability of our optimal model, to test
+whether any of the variables we included were likely to be done so only
+by chance. For this we created a Variable Inclusion Plot, by
+bootstrapping our data set of 12 variables (see Appendix C).
+
+Then, each variable was given a score based on the average ranking of
+its coefficients above the RV on the Variable Inclusion Plot. All
+variables in our Optimal Model had Rankings above the average, so we
+made no changes to our Model.
+
+Lastly, we tested the addition of the interaction effects between the five variables to determine if accounting for how the influence of one variable might change given the status of another, and whether this would give us a stronger model. When testing for each effect's significance, only two had p-values lower than 0.05 (studytime3:health4, health4:goout5). As our model construction method requires us to include all levels of variables included, in order to include these 2 levels, we would need to include ~20 other insignificant variables. Upon testing this new model (using above methods), it resulted in little to no improvement for a substantial increase in complexity. As a result, we discarded these effects from our model.
+
+### Assumption Checking
+
+At each model stage, we analyzed the residuals and QQ plots, finding
+them largely identical. In the optimal model's residual plot (Figure
+\@ref(fig:fig-2)), diagonal trends appeared due to the discrete final
+mark levels (1-20). Overall, the residuals were evenly spread with no
+clear pattern, indicating that the linearity assumption is met.
+Additionally, the residuals showed no variability changes across fitted
+values, confirming homoskedasticity.
+
+```{r fig-2, warning=FALSE, echo=FALSE, message=FALSE, fig.cap="Assumptions Checking with 2 Plots: Residual plot (left) and QQ Plot (right)", fig.width=3, fig.height=2.5}
+factorcols = setdiff(colnames(data.raw),c('age','G1','G2','G3','absences')) #Get all the columns to be turned into factors
+data.school = data.raw %>% mutate_at(factorcols, as.factor)
+cols.non_predict = c('G1','G2')
+cols.predict = c('G3','school','address','traveltime','studytime','paid','activities','internet','romantic','famrel','goout','health','absences','freetime')
+data.school = select(data.school, all_of(cols.predict)) # Remove all the variables we decided against using.
+data.school = data.school[data.school$G3 != 0,]
+model.optimal = lm(G3~address+goout+studytime+absences+health,data=data.school)
+
+data.school = data.school |>
+mutate(
+fitted = model.optimal$fitted.values,
+resid = model.optimal$residuals
+)
+d1 = ggplot(data.school, aes(x = fitted, y = resid)) +
+geom_point() + geom_hline(yintercept = 0, colour = "gray", lty = 2) +
+theme_bw() + labs(title = "Residual plot", x = "Fitted values", y = "Residuals") +  
+  theme(
+    axis.title.x = element_text(size = 9),  
+    axis.title.y = element_text(size = 9) 
+  )
+d2 = ggplot(data.school, aes(sample = resid)) +
+geom_qq() + geom_qq_line() + theme_bw() +
+labs(title = "Q-Q plot", x = "Theoretical quantiles", y = "Residuals") +
+  theme(
+    axis.title.x = element_text(size = 9),  
+    axis.title.y = element_text(size = 9) 
+  )
+gridExtra::grid.arrange(d1, d2, ncol = 2)
+```
+
+Looking at the QQ plot, the points are all reasonably close to the
+diagonal line. Hence the normality assumption for residuals is
+approximately satisfied.
+
+### Model Evaluation
+
+```{r fig-3, warning=FALSE, echo=FALSE, message=FALSE, fig.cap="Out of Sample performance of 3 Different Models: Stepwise with AIC model, Exhaustive Search Model, and Optimal Model.", fig.width=3, fig.height=3}
+set.seed(202406)
+
+cvOpt2 = train(
+  G3~absences+address+studytime+health+goout, 
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE,
+    allowParallel = FALSE
+  )
+)
+
+cv.aic = train(
+  G3~address+paid+internet+romantic+goout+freetime, 
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE,
+    allowParallel = FALSE
+  )
+)
+
+cvEXH = train(
+  G3~absences+address+goout+studytime, 
+  data.school,
+  method = 'lm',
+  trControl = trainControl(
+    method = 'cv', number = 10,
+    verboseIter = FALSE,
+    allowParallel = FALSE
+  )
+)
+
+cv_results2 = resamples(list(Optimal = cvOpt2,
+                             AIC = cv.aic,
+                             Exhaustive = cvEXH))
+
+plot.MAE = ggplot(cv_results2, metric = 'MAE')+labs(y='MAE')+theme_bw()
+plot.RMSE = ggplot(cv_results2, metric = 'RMSE')+labs(y='RMSE')+theme_bw()
+plot.Rsquared = ggplot(cv_results2, metric = 'Rsquared')+labs(y='Rsquared')+theme_bw()
+gridExtra::grid.arrange(plot.MAE,plot.RMSE,plot.Rsquared,nrow=3)
+```
+
+Cross-validation on various models (Optimal, AIC, Exhaustive) showed
+that the Optimal model consistently performed best across MAE, RMSE, and
+R-squared metrics (Figure \@ref(fig:fig-3)), offering low prediction
+error, high variance explained, and minimal variability, indicating
+strong generalizability.
+
+## Results
+
+In this analysis, we developed several models, including a stepwise
+model (AIC), an exhaustive search model, and an optimal model chosen for
+variable stability. The optimal model, with the highest R² and lowest
+MAE and RMSE, was selected, though all models had low R² values (≤ 0.20)
+and a high RMSE of 4.5 (on a 0-20 scale), indicating poor predictive
+performance. This suggest that the chosen model might be the best model
+option identified this far but this does not necessarily mean it is the
+most accurate or effective model available. Below is the optimal model.
+
+$$G3 \sim Absences + Address + Go Out + Study Time + Health$$
+![Coefficients of Each Variable in The Optimal Model.](images/clipboard-4067514304.png){width="3.42in" height="0.57in"}
+
+Based on the coefficients presented in Figure 4, living in an urban area
+raises final grades (G3) by 1.13 points compared to students in
+non-urban areas when holding other factors constant. Studying 5-10 hours
+(Study time 3) or more than 10 hours (Study time 4) increases grades by
+0.95 and 1.03 points, respectively, while 2-5 hours study (Study time 2)
+decreases grades by 0.51 points. In contrast, increased frequency of
+outings is negatively associated with final grades, indicating that more
+time spent going out correlates with poorer outcomes. Each absence
+results in a decrease of 0.07 points in final grades, assuming all other
+variables are held constant. Interestingly, the health coefficients
+suggest that the poorest health level (2) is associated with the least
+negative impact on final grades.
+
+## Discussion and Conclusion
+
+Our analysis identified the best model for predicting students' final
+math grades, using five variables: absences, address, social outings,
+study time, and health. Excessive social outings negatively correlate
+with grades, while living in an urban area has a positive effect.
+Absences have minimal impact, and students who study more score higher,
+suggesting students should use free time for study to improve grades.
+
+The health coefficients are an oddity. The model suggests that the
+poorest health level is the least detrimental to final grades. This is
+likely because it is difficult to accurately measure health as a
+subjective rating from 1 to 5, leading to potential inaccuracies and
+reliability issues of these responses. Therefore, would recommend that
+future studies use more meaningful measures for health.
+
+However, this model has limitations. Firstly, the removal of certain
+columns to align with our research objectives led to a loss of
+information, potentially overlooking critical relationships within the
+dataset. Secondly, the data was sourced from only two selected schools
+in Portugal, which introduces sampling bias because the characteristics
+of these students may not accurately represent the broader population
+studying mathematics.
+
+Additionally, the final model shows a high RMSE and low R² values,
+indicating significant prediction errors and suggesting that the model
+explains only a small portion of the variance in final grades. This
+underperformance may stem from data quality issues or an insufficient
+range of predictors. Future research should explore non-linear modeling
+techniques or include a broader array of predictors to enhance model
+performance and better capture variability in the data.
+
+
+\newpage
+\onecolumn
+
+## Appendix A: The 32 Initial Variables
+
+|           |            |           |            |
+|-----------|------------|-----------|------------|
+| Age       | Sex        | Address   | Famsize    |
+| Pstatus   | Medu       | Fedu      | Mjob       |
+| Fjob      | Reason     | Guardian  | Traveltime |
+| Studytime | Failures   | Schoolsup | Famsup     |
+| Paid      | Activities | Nursery   | Higher     |
+| Internet  | Romantic   | Famrel    | Freetime   |
+| Goout     | Dalc       | Walc      | Health     |
+| Absences  | School     | G1        | G2         |
+
+The variables meaning and metadata can be found here: [student
+performance
+dataset](https://archive.ics.uci.edu/dataset/320/student+performance).
+
+## Appendix B: The Chosen 12 Variables
+
+|            |            |           |          |
+|------------|------------|-----------|----------|
+| Address    | Traveltime | Studytime | Paid     |
+| Activities | Internet   | Romantic  | Famrel   |
+| Freetime   | Goout      | Health    | Absences |
+
+The variables above were selected based on lifestyle factors that can be
+managed or influenced by students or their parents.
+
+## Appendix C: Variable Inclusion Plot
+
+```{r, message=FALSE, warning=FALSE, echo=FALSE, fig.width=7.07, fig.height=3.82}
+set.seed(202406)
+factorcols = setdiff(colnames(data.raw),c('age','G1','G2','G3','absences')) #Get all the columns to be turned into factors
+data.school = data.raw %>% mutate_at(factorcols, as.factor)
+cols.non_predict = c('G1','G2')
+cols.predict = c('G3','school','address','traveltime','studytime','paid','activities','internet','romantic','famrel','goout','health','absences','freetime')
+data.school = select(data.school, all_of(cols.predict)) # Remove all the variables we decided against using.
+data.school = data.school[data.school$G3 != 0,]
+
+model.full = lm(G3 ~., data = data.school)
+vis.full = mplot::vis(model.full, B=100, see = 1,nbest=5)
+plot(vis.full,interactive=FALSE,which='vip')
+```
